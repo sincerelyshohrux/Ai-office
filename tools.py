@@ -114,6 +114,15 @@ def static_scan(task: str, target_path: str | None = None, **_):
 #  Instagram: postni navbatga qo'yish (Postiz integratsiyasi uchun joy)
 # ---------------------------------------------------------------- #
 QUEUE_FILE = DATA_DIR / "post_queue.json"
+PLATFORMS = {"instagram": ["instagram", "reels", "insta"], "tiktok": ["tiktok"], "youtube": ["youtube", "shorts"],
+             "telegram": ["telegram"], "facebook": ["facebook"], "x": ["twitter", " x ", "thread"],
+             "linkedin": ["linkedin"]}
+
+
+def _platforms(text: str) -> list[str]:
+    low = f" {text.lower()} "
+    found = [p for p, keys in PLATFORMS.items() if any(k in low for k in keys)]
+    return found or ["instagram", "tiktok", "telegram"]
 
 
 def schedule_post(task: str, previous: list | None = None, **_):
@@ -130,7 +139,7 @@ def schedule_post(task: str, previous: list | None = None, **_):
         "created": datetime.now().isoformat(timespec="seconds"),
         "topic": task[:200],
         "status": "draft",
-        "platforms": ["instagram"],
+        "platforms": _platforms(task + " " + final),
         "content": final,
     }
     queue.append(item)
@@ -141,6 +150,7 @@ def schedule_post(task: str, previous: list | None = None, **_):
     postiz = "ulangan" if os.getenv("POSTIZ_API_KEY") else "ulanmagan (lokal navbat)"
     msg = (
         f"✅ Post #{item['id']} navbatga qo'yildi — holat: **draft**\n\n"
+        f"- Platformalar: {', '.join(item['platforms'])}\n"
         f"- Fayl: `data/post_queue.json`\n- Postiz: {postiz}\n"
         f"- Keyingi qadam: rasmlarni yarating va postni tasdiqlang."
     )
@@ -238,8 +248,18 @@ def csv_profile(task: str, target_path: str | None = None, **_):
     return display, display + "\n\n### Birinchi qatorlar\n" + head
 
 
-TOOLS = {"static_scan": static_scan, "schedule_post": schedule_post,
-         "github_trending": github_trending, "csv_profile": csv_profile}
+def web_research(task: str, previous: list | None = None, **_):
+    import research
+    return research.gather(task, previous, mode="research")
+
+
+def social_trends(task: str, previous: list | None = None, **_):
+    import research
+    return research.gather(task, previous, mode="social")
+
+
+TOOLS = {"static_scan": static_scan, "schedule_post": schedule_post, "github_trending": github_trending,
+         "csv_profile": csv_profile, "web_research": web_research, "social_trends": social_trends}
 
 
 # ---------------------------------------------------------------- #

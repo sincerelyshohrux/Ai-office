@@ -7,12 +7,14 @@ eslatmalarni o'zi topib, agentlarga kontekst sifatida beradi — ofis hech narsa
 
 | Xona | Agentlar |
 |---|---|
-| **RES** Research | GitHub Scout (tool) → Tech Analyst → Briefer |
+| **RES** Research | Query Planner → Web Scout (tool: butun internet) → Analyst → Fact Checker → Briefer |
 | **DEV** Software Engineering | Architect → Coder → Code Reviewer → QA Tester → Tech Writer |
-| **IG** Instagram Content | Researcher → Strategist → Copywriter → Creative Director → Image Agent → Video Agent → QA Agent → Postiz Uplink |
+| **SMM** Social Media (Instagram, TikTok, YouTube, Telegram, Facebook, X, LinkedIn) | Trend Scout (tool) → Researcher → Strategist → Copywriter → Creative Director → Image Agent → Video Agent → YouTube Producer → QA Agent → Postiz Uplink |
 | **ANL** Analytics | Data Profiler (CSV tool) → Insight Analyst → Report Writer |
 | **SEC** Cyber Security (himoya) | Scanner (tool) → Code Auditor → Threat Modeler → Patch Engineer → SOC Reporter |
 | **INB** Inbox | Triage → Reply Drafter → Tone Editor |
+
+**Lounge** — dam olish xonasi: stol tennisi va PlayStation (agentlar zerikmasin 🙂).
 
 Jamoalar **parallel** ishlay oladi: bir vaqtda bir nechta xonaga vazifa bering.
 
@@ -31,6 +33,19 @@ Haqiqiy javoblar uchun `.env` ga Anthropic kaliti yoki Ollama modelini yozing (p
 **Boshqaruv:** sichqoncha — surish · g'ildirak — zoom · o'ng tugma — aylantirish ·
 xonani bosing — ichiga kirish · Brain'ni bosing — xotira · `Esc` — orqaga · `⌘K` — Brain'dan qidirish.
 
+## Research: butun internetdan qidirish
+
+**Web Scout** (`research.py`) API kalitsiz ishlaydi:
+
+- **Web qidiruv:** DuckDuckGo, javob bermasa Bing; eng yaxshi 6 ta sahifani ochib, asosiy matnini o'qiydi
+- **YouTube, Reddit, Hacker News, Wikipedia, GitHub, arXiv** — har biridan alohida natija
+- Vazifaga **URL** qo'shsangiz, o'sha sahifalarni ham o'qiydi
+- Barcha manbalar `[n]` raqami bilan belgilanadi; Analyst va Briefer shu raqamlar bilan iqtibos keltiradi, Fact Checker tekshiradi
+
+Social Media'dagi **Trend Scout** esa YouTube, TikTok, Reddit, Instagram va X'dan qidiradi.
+
+Ixtiyoriy kalitlar (`.env`) aniqlikni oshiradi: `TAVILY_API_KEY`, `BRAVE_API_KEY`, `YOUTUBE_API_KEY` (ko'rishlar soni bilan), `GITHUB_TOKEN`.
+
 ## The Brain
 
 - Saqlanadi: `data/brain.db` (SQLite + FTS5 to'liq matnli qidiruv) — `brain.py`
@@ -46,7 +61,8 @@ xonani bosing — ichiga kirish · Brain'ni bosing — xotira · `Esc` — orqag
 | `runner.py` | Pipeline: agentlarni ketma-ket chaqiradi, Brain'dan o'qiydi/yozadi |
 | `brain.py` | Umumiy xotira |
 | `agents.py` | Jamoalar va agentlar ta'rifi, `ROOM_ORDER` |
-| `tools.py` | Tool agentlar: statik skaner, GitHub trend, CSV profil, post navbati |
+| `tools.py` | Tool agentlar: statik skaner, CSV profil, post navbati, internet tadqiqoti |
+| `research.py` | Internet qidiruv va sahifa o'qish (web, YouTube, Reddit, HN, Wikipedia, GitHub, arXiv) |
 | `static/scene.js` | Three.js 3D ofis (xonalar, Brain, paketlar, kamera) |
 | `static/app.js` | Interfeys logikasi |
 | `static/vendor/` | Three.js va marked — internetsiz ham ishlaydi |
@@ -73,7 +89,7 @@ Ikkalasi ham bo'lmasa — **DEMO** rejim (soxta javoblar).
 
 - `outputs/<bo'lim>/<sana-vaqt>/report.md` — har bir ishning to'liq hisoboti
 - `outputs/software/<...>/project/` — Coder/Tester yozgan fayllar (`FILE:` bloklaridan)
-- `data/post_queue.json` — Instagram postlari navbati (draft)
+- `data/post_queue.json` — ijtimoiy tarmoq postlari navbati (draft, platformalar bilan)
 - `data/stats.json` — statistika
 
 ## Moslashtirish

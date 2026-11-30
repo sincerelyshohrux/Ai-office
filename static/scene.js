@@ -15,7 +15,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const SKIN = [0xf1c7a5, 0xd9a07a, 0xb97a56, 0x8d5a3b, 0xf5d6c0];
 const HAIR = [0x2b1d16, 0x5a3825, 0x1a1a1a, 0x9b5a2a, 0xd8b26a, 0x3b2a20];
 const SHIRT = [0x5b7cfa, 0xef6f6c, 0x58c39a, 0xf2a541, 0x9b6cf0, 0x3ec9c0, 0xe86fb3, 0xe9e9ef];
-const RING_R = 21;          // xonalar halqasi radiusi
+const RING_R = 24;          // xonalar halqasi radiusi
 const COLS = 3;             // xonada bir qatordagi stollar soni
 
 const css = (hex) => new THREE.Color(hex);
@@ -44,7 +44,7 @@ export function createScene(container, cfg) {
   scene.background = new THREE.Color(0x0a0d1c);
 
   // ------------------------------------------------------------ camera
-  const VIEW = 104; // ko'rinadigan maydon kengligi (world birlikda)
+  const VIEW = 114; // ko'rinadigan maydon kengligi (world birlikda)
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -500, 500);
   const HOME = { target: new THREE.Vector3(1.5, 0, 1.5), zoom: 1 };
   const CAM_DIR = new THREE.Vector3(1, 0.86, 1).normalize();
@@ -137,13 +137,19 @@ export function createScene(container, cfg) {
   // ------------------------------------------------------------ ROOMS
   const rooms = {};
   const order = cfg.order;
+  const SLOTS = order.length + 1; // +1: dam olish xonasi (Lounge)
+  const slotPos = (i) => { const a = -Math.PI / 2 + (i / SLOTS) * Math.PI * 2 + Math.PI / 5; return [Math.cos(a) * RING_R, Math.sin(a) * RING_R]; };
   order.forEach((id, i) => {
     const dep = cfg.departments[id];
-    const ang = -Math.PI / 2 + (i / order.length) * Math.PI * 2 + Math.PI / 6;
-    const cx = Math.cos(ang) * RING_R, cz = Math.sin(ang) * RING_R;
+    const [cx, cz] = slotPos(i);
     rooms[id] = buildRoom(id, dep, cx, cz, i);
     buildRoad(cx, cz, dep.color, rooms[id]);
   });
+  {
+    const [cx, cz] = slotPos(order.length);
+    rooms.lounge = buildLounge(cx, cz);
+    buildRoad(cx, cz, rooms.lounge.color, rooms.lounge);
+  }
 
   function wallScreenTexture(color) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -163,8 +169,8 @@ export function createScene(container, cfg) {
   }
 
   function buildRoom(id, dep, cx, cz, idx) {
-    const n = dep.agents.length, rows = Math.ceil(n / COLS);
-    const W = 12, D = 5.2 + rows * 3.5, H = 3.2;
+    const n = dep.agents.length, cols = n > 8 ? 4 : COLS, rows = Math.ceil(n / cols);
+    const W = 1.5 + cols * 3.5, D = 5.2 + rows * 3.5, H = 3.2;
     const g = new THREE.Group(); g.position.set(cx, 0, cz); scene.add(g);
     const col = css(dep.color);
     const floorMat = std(shade(dep.color, 0.08)), wallMat = std(shade(dep.color, -0.08)), trimMat = std(shade(dep.color, -0.22));
@@ -198,7 +204,7 @@ export function createScene(container, cfg) {
     // stollar va agentlar
     const agents = {};
     dep.agents.forEach((a, i) => {
-      const c = i % COLS, r = Math.floor(i / COLS);
+      const c = i % cols, r = Math.floor(i / cols);
       const ax = -W / 2 + 2.6 + c * 3.5, az = -D / 2 + 2.6 + r * 3.5;
       agents[a.id] = buildDesk(g, a, ax, az, idx * 10 + i, dep.color, i === 0);
     });
@@ -277,6 +283,119 @@ export function createScene(container, cfg) {
     return ag;
   }
 
+
+  // ------------------------------------------------------------ LOUNGE: stol tennisi + PlayStation
+  function makePerson(seed, standing) {
+    const p = new THREE.Group();
+    const shirt = SHIRT[seed % SHIRT.length], skin = SKIN[(seed * 3) % SKIN.length], hair = HAIR[(seed * 5) % HAIR.length];
+    const base = standing ? 0.72 : 0.12;
+    if (standing) [-0.13, 0.13].forEach((lx) => { const l = mesh(new THREE.CapsuleGeometry(0.1, 0.5, 4, 8), std(0x2a2c38)); l.position.set(lx, 0.35, 0); p.add(l); });
+    const body = mesh(new THREE.CapsuleGeometry(0.3, 0.42, 6, 14), std(shirt)); body.position.y = base + 0.45; p.add(body);
+    const head = new THREE.Group(); head.position.y = base + 1.12; p.add(head);
+    head.add(mesh(new THREE.SphereGeometry(0.27, 20, 20), std(skin)));
+    const h = mesh(new THREE.SphereGeometry(0.29, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), std(hair)); h.position.y = 0.03; h.rotation.x = 0.35; head.add(h);
+    const arms = [-0.34, 0.34].map((ax) => { const a = new THREE.Group(); a.position.set(ax, base + 0.75, 0); const m = mesh(new THREE.CapsuleGeometry(0.08, 0.38, 4, 8), std(shirt)); m.position.y = -0.24; a.add(m); p.add(a); return a; });
+    return { p, head, arms };
+  }
+
+  function buildLounge(cx, cz) {
+    const color = '#e86fb3', W = 14, D = 11, H = 3.2;
+    const g = new THREE.Group(); g.position.set(cx, 0, cz); scene.add(g);
+    const wallMat = std(shade(color, -0.1)), trimMat = std(shade(color, -0.24));
+    g.add(box(W, 0.5, D, std(shade(color, 0.12)), 0, -0.25, 0, { cast: false }));
+    g.add(box(W, 3.2, 0.3, wallMat, 0, H / 2, -D / 2 + 0.15));
+    g.add(box(0.3, H, D, wallMat, -W / 2 + 0.15, H / 2, 0));
+    g.add(box(W, 0.12, 0.34, trimMat, 0, H + 0.06, -D / 2 + 0.15)); g.add(box(0.34, 0.12, D, trimMat, -W / 2 + 0.15, H + 0.06, 0));
+    g.add(box(W, 0.18, 0.12, trimMat, 0, -0.42, D / 2)); g.add(box(0.12, 0.18, D, trimMat, W / 2, -0.42, 0));
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), std(0x6b4fd8)); rug.rotation.x = -Math.PI / 2; rug.position.set(W / 2 - 4, 0.015, -D / 2 + 3.6); rug.receiveShadow = true; g.add(rug);
+
+    // --- PlayStation burchagi: TV, konsol, divan, 2 o'yinchi
+    const tvX = W / 2 - 4, wallZ = -D / 2 + 0.3;
+    const tvC = document.createElement('canvas'); tvC.width = 256; tvC.height = 144;
+    const tvTex = new THREE.CanvasTexture(tvC); tvTex.colorSpace = THREE.SRGBColorSpace;
+    const drawTV = (t) => {
+      const c = tvC.getContext('2d');
+      const sky = c.createLinearGradient(0, 0, 0, 144); sky.addColorStop(0, '#1b2a6b'); sky.addColorStop(1, '#e86fb3');
+      c.fillStyle = sky; c.fillRect(0, 0, 256, 144);
+      c.fillStyle = '#2b2d48'; c.beginPath(); c.moveTo(0, 144); c.lineTo(110, 62); c.lineTo(146, 62); c.lineTo(256, 144); c.fill();
+      c.fillStyle = '#ffd34d';
+      for (let k = 0; k < 6; k++) { const y = 62 + ((k * 14 + t * 60) % 82); const w = 2 + (y - 62) * 0.08; c.fillRect(128 - w / 2, y, w, 3 + (y - 62) * 0.08); }
+      const car = (x, col) => { c.fillStyle = col; c.fillRect(x, 112, 34, 16); c.fillStyle = '#111'; c.fillRect(x + 3, 126, 8, 5); c.fillRect(x + 23, 126, 8, 5); };
+      car(80 + Math.sin(t * 2.3) * 22, '#55c8ff'); car(142 + Math.sin(t * 1.7 + 1) * 22, '#ff6b6b');
+      c.fillStyle = '#fff'; c.font = 'bold 13px monospace'; c.fillText(`P1 ${Math.floor(t / 7) % 9}  :  ${Math.floor(t / 9) % 9} P2`, 74, 18);
+      tvTex.needsUpdate = true;
+    };
+    drawTV(0);
+    g.add(box(4.4, 2.5, 0.12, std(0x111217), tvX, 2.0, wallZ + 0.08));
+    const tv = new THREE.Mesh(new THREE.PlaneGeometry(4.15, 2.3), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }));
+    tv.position.set(tvX, 2.0, wallZ + 0.15); g.add(tv);
+    g.add(box(4.4, 0.55, 0.8, std(0x3a2c26), tvX, 0.28, wallZ + 0.55));
+    g.add(box(0.32, 0.9, 0.62, std(0xf4f4f6), tvX + 2.6, 0.45, wallZ + 0.6));           // PS5
+    g.add(box(0.1, 0.9, 0.64, std(0x111217), tvX + 2.6, 0.45, wallZ + 0.6));
+    const tvLight = new THREE.PointLight(0x9b8cff, 8, 7, 1.5); tvLight.position.set(tvX, 2, wallZ + 1.6); g.add(tvLight);
+    const sofaZ = -D / 2 + 4.4, sofaMat = std(0x5b4a8a);
+    g.add(box(4.2, 0.5, 1.2, sofaMat, tvX, 0.4, sofaZ)); g.add(box(4.2, 1.0, 0.3, sofaMat, tvX, 0.9, sofaZ + 0.55));
+    g.add(box(0.3, 0.8, 1.2, sofaMat, tvX - 2.1, 0.6, sofaZ)); g.add(box(0.3, 0.8, 1.2, sofaMat, tvX + 2.1, 0.6, sofaZ));
+    const gamers = [-0.85, 0.85].map((dx, k) => {
+      const pp = makePerson(40 + k * 7, false); pp.p.position.set(tvX + dx, 0.55, sofaZ + 0.05); g.add(pp.p);
+      pp.arms.forEach((a) => (a.rotation.x = 1.1));
+      const pad = box(0.36, 0.08, 0.18, std(k ? 0xf4f4f6 : 0x111217), 0, 0.82 + 0.12, -0.42); pp.p.add(pad);
+      return pp;
+    });
+
+    // --- Stol tennisi
+    const tX = -W / 2 + 4.6, tZ = D / 2 - 3.2;
+    g.add(box(3.6, 0.1, 2.0, std(0x1f6f4a, { roughness: 0.5 }), tX, 1.0, tZ));
+    g.add(box(3.6, 0.012, 0.04, new THREE.MeshBasicMaterial({ color: 0xffffff }), tX, 1.056, tZ, { cast: false }));
+    g.add(box(0.04, 0.22, 2.1, std(0xf2f2f2), tX, 1.16, tZ));
+    [[-1.6, -0.85], [1.6, -0.85], [-1.6, 0.85], [1.6, 0.85]].forEach(([lx, lz]) => g.add(box(0.08, 1.0, 0.08, std(0x26272d), tX + lx, 0.5, tZ + lz)));
+    const players = [-1, 1].map((side, k) => {
+      const pp = makePerson(60 + k * 11, true); pp.p.position.set(tX + side * 2.5, 0, tZ); pp.p.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2; g.add(pp.p);
+      const paddle = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), std(k ? 0xd94a4a : 0x2c5fd9)); paddle.rotation.z = Math.PI / 2; paddle.position.y = -0.62; pp.arms[1].add(paddle);
+      return pp;
+    });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.6), toneMapped: false }));
+    g.add(ball);
+
+    // --- bezaklar: avtomat, bean-bag, o'simliklar
+    g.add(box(1.0, 2.4, 0.8, std(0x2b2f3f), -W / 2 + 0.8, 1.2, -D / 2 + 2.2));
+    const vend = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 1.8), toneMapped: false }));
+    vend.position.set(-W / 2 + 0.8, 1.45, -D / 2 + 2.61); g.add(vend);
+    [[W / 2 - 1.3, D / 2 - 1.6, 0xf2a541], [W / 2 - 2.8, D / 2 - 1.1, 0x3ec9c0]].forEach(([bx, bz, c]) => { const b = mesh(new THREE.SphereGeometry(0.6, 18, 14), std(c)); b.scale.set(1, 0.6, 1); b.position.set(bx, 0.36, bz); g.add(b); });
+    [[W / 2 - 0.8, -D / 2 + 0.9], [-W / 2 + 0.9, D / 2 - 0.9]].forEach(([px, pz]) => {
+      const pot = mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.55, 12), std(0xf2ede4)); pot.position.set(px, 0.27, pz); g.add(pot);
+      const leaf = mesh(new THREE.IcosahedronGeometry(0.65, 0), std(0x4fa865, { flatShading: true })); leaf.position.set(px, 1.05, pz); g.add(leaf);
+    });
+
+    const el = document.createElement('div');
+    el.className = 'room-label'; el.style.setProperty('--c', color);
+    el.innerHTML = `<i></i><div><b>Lounge</b><span class="rl-sub">🏓 tennis · 🎮 PlayStation</span></div>`;
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('click', () => pickCb && pickCb('lounge'));
+    const lbl = new CSS2DObject(el); lbl.position.set(-W / 2 + 2.2, H + 1.6, -D / 2); g.add(lbl);
+    g.traverse((m) => { if (m.isMesh) { m.userData.pick = 'lounge'; pickables.push(m); } });
+
+    let tvAcc = 0;
+    updaters.push((t, dt) => {
+      tvAcc += dt; if (tvAcc > 0.08) { tvAcc = 0; drawTV(t); }
+      tvLight.intensity = 7 + Math.sin(t * 7) * 2;
+      gamers.forEach((gm, k) => { gm.p.rotation.z = Math.sin(t * 2.2 + k * 2) * 0.12; gm.head.rotation.z = Math.sin(t * 2.2 + k * 2) * 0.1; });
+      // to'p: chapdan o'ngga va qaytib, stolga urilib sakraydi
+      const ph = (t * 0.8) % 2, u = ph < 1 ? ph : 2 - ph;
+      const x = tX - 2.05 + u * 4.1;
+      const hop = Math.abs(Math.sin(u * Math.PI * 2));
+      ball.position.set(x, 1.12 + hop * 0.75, tZ + Math.sin(t * 1.3) * 0.5);
+      players.forEach((pl, k) => {
+        const near = k === 0 ? 1 - u : u;
+        pl.arms[1].rotation.x = 0.5 + Math.max(0, near - 0.7) * 4;
+        pl.arms[0].rotation.x = 0.2;
+        pl.p.position.z = tZ + Math.sin(t * 1.3) * 0.4;
+        pl.p.position.y = Math.abs(Math.sin(t * 6 + k)) * 0.05;
+      });
+    });
+    return { id: 'lounge', g, W, D, agents: {}, el, color, running: false, center: new THREE.Vector3(cx, 0, cz) };
+  }
+
   function buildRoad(cx, cz, color, room) {
     const dir = new THREE.Vector3(cx, 0, cz).normalize();
     const start = 6.6, end = RING_R - 4;
@@ -309,12 +428,16 @@ export function createScene(container, cfg) {
     scene.add(p);
     walkers.push({ p, legs, room: rooms[id], t: Math.random(), dir: 1, speed: 0.05 + Math.random() * 0.03 });
   });
+  {
+    const lw = makePerson(77, true); lw.p.scale.setScalar(0.85); scene.add(lw.p);
+    walkers.push({ p: lw.p, legs: [], room: rooms.lounge, t: 0.3, dir: 1, speed: 0.06 });
+  }
   updaters.push((t, dt) => walkers.forEach((w) => {
     w.t += w.dir * w.speed * dt; if (w.t > 1 || w.t < 0) { w.dir *= -1; w.t = Math.min(1, Math.max(0, w.t)); }
     const [a, b] = w.room.roadPath; const side = w.room.roadPath[1].clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2).multiplyScalar(0.45 * w.dir);
     w.p.position.copy(a).lerp(b, w.t).add(side);
     const fwd = b.clone().sub(a).multiplyScalar(w.dir); w.p.rotation.y = Math.atan2(fwd.x, fwd.z);
-    w.legs[0].rotation.x = Math.sin(t * 9) * 0.5; w.legs[1].rotation.x = -Math.sin(t * 9) * 0.5;
+    if (w.legs.length) { w.legs[0].rotation.x = Math.sin(t * 9) * 0.5; w.legs[1].rotation.x = -Math.sin(t * 9) * 0.5; }
     w.p.position.y = Math.abs(Math.sin(t * 9)) * 0.05;
   }));
 
@@ -345,8 +468,9 @@ export function createScene(container, cfg) {
   updaters.push((t, dt) => {
     ambient += dt;
     if (ambient < 1.1) return; ambient = 0;
-    const live = Object.values(rooms).filter((r) => r.running);
-    const pool = live.length ? live : (Math.random() < 0.35 ? Object.values(rooms) : []);
+    const work = Object.values(rooms).filter((r) => r.id !== 'lounge');
+    const live = work.filter((r) => r.running);
+    const pool = live.length ? live : (Math.random() < 0.35 ? work : []);
     pool.forEach((r) => { if (Math.random() < 0.7) packet(Math.random() < 0.5 ? 'brain' : r.id, Math.random() < 0.5 ? r.id : 'brain'); });
   });
 

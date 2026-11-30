@@ -37,7 +37,7 @@ let scene;
 function setView(v) {
   S.view = v;
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  document.body.classList.toggle('show-right', v === 'brain' || !!S.focus || S.running.size > 0);
+  document.body.classList.toggle('show-right', v === 'brain' || (!!S.focus && S.focus !== 'lounge') || S.running.size > 0);
   if (v === 'brain') { loadBrain(); scene.pulseBrain(); } else renderRight(true);
 }
 function focus(id) {
@@ -57,6 +57,15 @@ function updateCounts() {
 // ------------------------------------------------------------------ chap panel
 function renderLeft() {
   const body = $('leftBody'), comp = $('composer');
+  if (S.focus === 'lounge') {
+    comp.innerHTML = ''; delete comp.dataset.dept;
+    const idle = Object.entries(S.cfg.departments).reduce((n, [k, d]) => n + d.agents.filter((a) => !['working', 'queued'].includes(S.status[K(k, a.id)])).length, 0);
+    body.innerHTML = `<div class="thead" style="--c:#e86fb3"><span class="ic"></span><div><h2>Lounge</h2><p>Dam olish xonasi</p></div><span class="sp"></span><button class="x" id="closeRoom">✕</button></div>
+      <div class="tiles"><div class="tile"><span>Stol tennisi</span><b>🏓 2</b></div><div class="tile"><span>PlayStation</span><b>🎮 2</b></div><div class="tile"><span>Bo'sh agentlar</span><b>${idle}</b></div></div>
+      <p class="empty" style="margin-top:16px">Agentlar ish orasida shu yerda dam oladi: stol tennisi, PlayStation 5, avtomatdan ichimlik va yumshoq bean-bag'lar.</p>`;
+    $('closeRoom').onclick = () => focus(null);
+    return;
+  }
   if (!S.focus) {
     comp.innerHTML = ''; delete comp.dataset.dept;
     const cards = S.cfg.order.map((id) => {
@@ -65,7 +74,7 @@ function renderLeft() {
     }).join('');
     const hist = S.history.slice(0, 8).map((h) => `<div class="hist" data-d="${h.dept}" data-r="${h.run_id}"><span class="tag" style="background:${dep(h.dept)?.color || '#888'}">${dep(h.dept)?.short || h.dept}</span>${h.run_id}</div>`).join('') || '<div class="empty">Hali ishlar yo\'q</div>';
     body.innerHTML = `<div class="eyebrow"><span class="dot"></span>The whole office · live</div>
-      <div style="margin-top:12px">${cards}</div>
+      <div style="margin-top:12px">${cards}<div class="teamcard" data-id="lounge" style="--c:#e86fb3"><i>🎮</i><div><b>Lounge</b><span>stol tennisi · PlayStation</span></div><span class="st">chill</span></div></div>
       <div class="eyebrow sec">So'nggi ishlar</div>${hist}`;
     body.querySelectorAll('.teamcard').forEach((c) => (c.onclick = () => focus(c.dataset.id)));
     body.querySelectorAll('.hist').forEach((c) => (c.onclick = () => openReport(c.dataset.d, c.dataset.r)));
@@ -109,12 +118,12 @@ function renderLeft() {
 // ------------------------------------------------------------------ o'ng panel
 let raf = 0;
 function renderRight(force) {
-  document.body.classList.toggle('show-right', !!(S.focus || S.view === 'brain' || S.running.size));
+  document.body.classList.toggle('show-right', !!((S.focus && S.focus !== 'lounge') || S.view === 'brain' || S.running.size));
   if (S.view === 'brain') return;
   if (raf && !force) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
-    const id = S.focus || [...S.running][0];
+    const id = (S.focus !== 'lounge' && S.focus) || [...S.running][0];
     const out = $('out');
     if (!id) { $('rTitle').innerHTML = 'Live output'; return; }
     const d = dep(id), aid = S.viewing[id] || S.current[id];
@@ -176,7 +185,7 @@ async function start(id) {
       let i; while ((i = buf.indexOf('\n\n')) >= 0) { const c = buf.slice(0, i); buf = buf.slice(i + 2); if (c.startsWith('data: ')) handle(JSON.parse(c.slice(6))); }
     }
   } catch (e) { toast('Xato: ' + e.message, '#ff6b6b'); }
-  S.running.delete(id); S.current[id] = null;
+  S.running.delete(id); S.viewing[id] = S.viewing[id] || S.current[id]; S.current[id] = null;
   d.agents.forEach((a) => { const k = K(id, a.id); if (S.status[k] === 'working' || S.status[k] === 'queued') { S.status[k] = 'idle'; scene.setAgentStatus(id, a.id, 'idle'); } });
   scene.setRoomRunning(id, false); renderLeft(); renderRight(true); updateCounts();
 }
@@ -192,7 +201,6 @@ function handle(ev) {
       break;
     case 'agent_start':
       S.status[k] = 'working'; S.current[id] = ev.agent; scene.setAgentStatus(id, ev.agent, 'working');
-      if (S.viewing[id] && S.status[K(id, S.viewing[id])] === 'done') S.viewing[id] = null;
       renderLeft(); renderRight(true); updateCounts();
       break;
     case 'delta':
